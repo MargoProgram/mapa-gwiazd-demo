@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa gwiazd 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: spokojny, nocny, precyzyjny
+   IDEA: pulpit planetarium – niebo jest narzędziem
+   PICTURE: żywe pole gwiazd 3D na cały ekran
+   COLOUR and TYPE: atramentowa czerń, gwiezdny niebieskobiały, kolory flag użytkownika; Sora
+   LAYOUT: niebo na pełnym ekranie, szklane panele po bokach, na telefonie panel u dołu */
+:root{color-scheme:dark;--bg:#04050b;--panel:rgba(10,13,26,.82);--line:rgba(160,190,255,.16);--ink:#e8eefc;--dim:#97a3bf;--acc:#a9d4ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 Sora,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;color:var(--dim);transform:translate(10px,-50%);text-shadow:0 0 4px #000}
+.lb.flag{color:var(--ink);font-weight:600;font-size:13px}
+.lb.flag::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--fc);margin-right:6px;box-shadow:0 0 8px var(--fc)}
+.lb.hot{color:#fff;font-size:13px}
+#ring{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border:1.5px solid var(--acc);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 12px rgba(169,212,255,.5)}
+.panel{position:fixed;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;padding:16px}
+#left{top:16px;left:16px;width:310px;max-height:calc(100% - 32px);display:flex;flex-direction:column;gap:12px}
+#right{top:16px;right:16px;width:330px;max-height:calc(100% - 32px);overflow:auto;display:none}
+h1{margin:0;font-size:22px;line-height:1.1;font-weight:600}
+h2{margin:0 0 2px;font-size:22px;line-height:1.15;font-weight:600}
+.sub{color:var(--dim);font-size:13px;margin:0}
+.search{position:relative}
+input[type=text],textarea{width:100%;font:16px/1.4 Sora,system-ui,sans-serif;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+input[type=text]:focus,textarea:focus{border-color:var(--acc)}
+textarea{min-height:84px;resize:vertical}
+#res{position:absolute;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#0d1122;border:1px solid var(--line);border-radius:10px;z-index:5;display:none}
+#res button{width:100%;text-align:left;background:none;border:0;color:var(--ink);font:14px Sora,sans-serif;padding:9px 10px;border-radius:7px;cursor:pointer;min-height:40px}
+#res button:hover,#res button:focus-visible,#res button.on{background:rgba(169,212,255,.14);outline:none}
+#res small{color:var(--dim);margin-left:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.tg{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--dim);cursor:pointer;min-height:32px}
+label.tg input{accent-color:#a9d4ff;width:16px;height:16px}
+.btn{font:600 14px Sora,sans-serif;color:#06101f;background:var(--acc);border:0;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:transparent;color:#ff9c9c;border:1px solid rgba(255,140,140,.35)}
+.btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sec{font-size:12px;color:var(--dim);margin:0 0 6px}
+#flags{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:40px}
+#flags button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:8px;color:var(--ink);font:14px Sora,sans-serif;padding:8px;cursor:pointer;min-height:44px}
+#flags button:hover,#flags button:focus-visible{background:rgba(255,255,255,.06);outline:none}
+#flags i{flex:none;width:10px;height:10px;border-radius:50%}
+#flags span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flags small{color:var(--dim);margin-left:auto;white-space:nowrap}
+.empty{color:var(--dim);font-size:13px;margin:4px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 16px;font-size:13px}
+dt{color:var(--dim)}dd{margin:0;text-align:right;white-space:nowrap}
+.sw{display:flex;gap:8px;margin:8px 0 10px}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.sw button.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.2)}
+.ed{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px}
+#msg{font-size:12px;color:var(--acc);min-height:18px}
+.x{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:none;border:0;color:var(--dim);font-size:20px;cursor:pointer}
+.note{font-size:11.5px;color:var(--dim);margin:0;line-height:1.45}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--dim);white-space:nowrap;pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim);font-size:14px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px;z-index:20}
+#modal .panel{position:relative;width:min(520px,100%);display:grid;gap:10px}
+#modal textarea{min-height:180px;font-size:13px;font-family:ui-monospace,monospace}
+@media(max-width:700px){
+ #left{left:8px;right:8px;top:8px;width:auto;max-height:46%;padding:12px;gap:8px}
+ #left .hide-m{display:none}
+ #right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:52%}
+ #hint{display:none}
+ h1{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="load">Ładowanie mapy gwiazd…</div>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="ring"></div>
+
+<aside id="left" class="panel">
+  <div>
+    <h1>Mapa gwiazd 3D</h1>
+    <p class="sub">Oznaczaj gwiazdy własnymi flagami i opisami.</p>
+  </div>
+  <div class="search">
+    <input id="q" type="text" placeholder="Szukaj gwiazdy, np. Syriusz, Wega…" autocomplete="off" aria-label="Szukaj gwiazdy">
+    <ul id="res" role="listbox"></ul>
+  </div>
+  <div class="row">
+    <label class="tg"><input id="names" type="checkbox"> Wszystkie nazwy</label>
+    <label class="tg"><input id="spin" type="checkbox" checked> Obrót</label>
+  </div>
+  <div style="display:flex;flex-direction:column;min-height:0;flex:1">
+    <p class="sec">Twoje flagi</p>
+    <ul id="flags"></ul>
+  </div>
+  <div class="row hide-m">
+    <button class="btn ghost" id="openIO" type="button">Eksport / import flag</button>
+  </div>
+  <p class="note hide-m">Wersja demonstracyjna: ok. 85 nazwanych gwiazd (dane przybliżone) i tło generowane losowo. Odległości przeskalowane pierwiastkowo, by bliskie i dalekie gwiazdy mieściły się w kadrze.</p>
+</aside>
+
+<aside id="right" class="panel" aria-live="polite">
+  <button class="x" id="close" type="button" aria-label="Zamknij">×</button>
+  <h2 id="sName"></h2>
+  <p class="sub" id="sAlt"></p>
+  <dl>
+    <dt>Odległość</dt><dd id="sDist"></dd>
+    <dt>Jasność obserwowana</dt><dd id="sMag"></dd>
+    <dt>Typ widmowy</dt><dd id="sSp"></dd>
+    <dt>Rektascensja</dt><dd id="sRa"></dd>
+    <dt>Deklinacja</dt><dd id="sDec"></dd>
+  </dl>
+  <div class="ed">
+    <p class="sec" id="edTitle">Dodaj flagę</p>
+    <input id="fLabel" type="text" maxlength="40" placeholder="Nazwa flagi, np. Moja gwiazda">
+    <div class="sw" id="sw"></div>
+    <textarea id="fNote" maxlength="1000" placeholder="Opis (opcjonalnie)"></textarea>
+    <div class="row">
+      <button class="btn" id="save" type="button">Zapisz flagę</button>
+      <button class="btn warn" id="del" type="button">Usuń flagę</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+</aside>
+
+<div id="hint">Przeciągnij, aby obracać · kółko lub dwa palce – przybliżanie · kliknij gwiazdę</div>
+
+<div id="modal">
+  <div class="panel">
+    <button class="x" id="closeIO" type="button" aria-label="Zamknij">×</button>
+    <h2>Eksport i import flag</h2>
+    <p class="sub">Kopia zapasowa flag. Wklej tekst lub wczytaj plik, aby przywrócić.</p>
+    <textarea id="io" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="btn" id="copy" type="button">Kopiuj</button>
+      <button class="btn ghost" id="dl" type="button">Pobierz plik</button>
+      <label class="btn ghost" style="display:inline-flex;align-items:center">Wczytaj plik<input id="file" type="file" accept=".json,application/json" hidden></label>
+      <button class="btn warn" id="apply" type="button">Zastąp flagi tym tekstem</button>
+    </div>
+    <div id="ioMsg" class="note"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+// [nazwa, aliasy, RA (h), Dec (°), odległość (ly), jasność (mag), klasa]
+const S=[
+["Słońce","Sun",0,0,0,-26.7,"G"],["Syriusz","Sirius, Alfa Canis Majoris",6.752,-16.72,8.6,-1.46,"A"],["Kanopus","Canopus",6.399,-52.70,310,-0.74,"F"],
+["Arktur","Arcturus",14.261,19.18,36.7,-0.05,"K"],["Rigil Kentaurus","Alfa Centauri, Alpha Centauri",14.660,-60.83,4.37,-0.27,"G"],["Wega","Vega",18.616,38.78,25,0.03,"A"],
+["Kapella","Capella",5.278,46.00,42.9,0.08,"G"],["Rigel","Beta Orionis",5.242,-8.20,860,0.13,"B"],["Procjon","Procyon",7.655,5.22,11.5,0.34,"F"],
+["Achernar","Alfa Eridani",1.629,-57.24,139,0.46,"B"],["Betelgeza","Betelgeuse, Alfa Orionis",5.919,7.41,548,0.50,"M"],["Hadar","Beta Centauri",14.064,-60.37,390,0.61,"B"],
+["Altair","Alfa Aquilae",19.846,8.87,16.7,0.77,"A"],["Akrux","Acrux, Alfa Crucis",12.443,-63.10,320,0.77,"B"],["Aldebaran","Alfa Tauri",4.599,16.51,65,0.86,"K"],
+["Antares","Alfa Scorpii",16.490,-26.43,550,0.96,"M"],["Spika","Spica, Kłos Panny",13.420,-11.16,250,0.97,"B"],["Polluks","Pollux",7.755,28.03,34,1.14,"K"],
+["Fomalhaut","Alfa Piscis Austrini",22.961,-29.62,25,1.16,"A"],["Deneb","Alfa Cygni",20.690,45.28,2600,1.25,"A"],["Mimosa","Beta Crucis",12.795,-59.69,280,1.25,"B"],
+["Regulus","Alfa Leonis",10.139,11.97,79,1.35,"B"],["Adhara","Epsilon Canis Majoris",6.977,-28.97,430,1.50,"B"],["Kastor","Castor",7.577,31.89,51,1.58,"A"],
+["Szaula","Shaula",17.560,-37.10,570,1.62,"B"],["Gakrux","Gacrux",12.519,-57.11,88,1.63,"M"],["Bellatrix","Gamma Orionis",5.419,6.35,250,1.64,"B"],
+["Elnath","Beta Tauri",5.438,28.61,134,1.65,"B"],["Miaplacidus","Beta Carinae",9.220,-69.72,113,1.67,"A"],["Alnilam","Epsilon Orionis, Pas Oriona",5.603,-1.20,2000,1.69,"B"],
+["Alnitak","Zeta Orionis, Pas Oriona",5.679,-1.94,1260,1.77,"O"],["Mintaka","Delta Orionis, Pas Oriona",5.533,-0.30,1200,2.23,"O"],["Alnair","Alfa Gruis",22.137,-46.96,101,1.74,"B"],
+["Alioth","Epsilon Ursae Majoris, Wielki Wóz",12.900,55.96,83,1.77,"A"],["Dubhe","Alfa Ursae Majoris, Wielki Wóz",11.062,61.75,123,1.79,"K"],["Merak","Beta Ursae Majoris, Wielki Wóz",11.031,56.38,79,2.37,"A"],
+["Fekda","Phecda, Wielki Wóz",11.897,53.69,83,2.44,"A"],["Megrez","Delta Ursae Majoris, Wielki Wóz",12.257,57.03,81,3.31,"A"],["Mizar","Zeta Ursae Majoris, Wielki Wóz",13.399,54.93,83,2.23,"A"],
+["Alkaid","Benetnasz, Wielki Wóz",13.792,49.31,104,1.86,"B"],["Mirfak","Alfa Persei",3.405,49.86,510,1.79,"F"],["Wezen","Delta Canis Majoris",7.140,-26.39,1600,1.83,"F"],
+["Kaus Australis","Epsilon Sagittarii",18.403,-34.38,143,1.85,"B"],["Avior","Epsilon Carinae",8.375,-59.51,630,1.86,"K"],["Menkalinan","Beta Aurigae",5.992,44.95,81,1.90,"A"],
+["Atria","Alfa Trianguli Australis",16.811,-69.03,390,1.91,"K"],["Alhena","Gamma Geminorum",6.629,16.40,109,1.93,"A"],["Peacock","Alfa Pavonis",20.427,-56.74,180,1.94,"B"],
+["Gwiazda Polarna","Polaris, Alfa Ursae Minoris",2.530,89.26,433,1.98,"F"],["Mirzam","Beta Canis Majoris",6.378,-17.96,490,1.98,"B"],["Alfard","Alphard",9.460,-8.66,177,1.99,"K"],
+["Hamal","Alfa Arietis",2.120,23.46,66,2.00,"K"],["Algieba","Gamma Leonis",10.333,19.84,130,2.08,"K"],["Nunki","Sigma Sagittarii",18.921,-26.30,228,2.05,"B"],
+["Difda","Diphda, Beta Ceti",0.727,-17.99,96,2.04,"K"],["Mirach","Beta Andromedae",1.163,35.62,197,2.05,"M"],["Alferaz","Alpheratz, Alfa Andromedae",0.140,29.09,97,2.06,"B"],
+["Rasalhague","Alfa Ophiuchi",17.582,12.56,49,2.08,"A"],["Kochab","Beta Ursae Minoris",14.845,74.16,131,2.08,"K"],["Saiph","Kappa Orionis",5.796,-9.67,650,2.09,"B"],
+["Denebola","Beta Leonis",11.818,14.57,36,2.13,"A"],["Algol","Beta Persei",3.136,40.96,90,2.12,"B"],["Almach","Gamma Andromedae",2.065,42.33,350,2.10,"K"],
+["Szedar","Schedar, Alfa Cassiopeiae",0.675,56.54,228,2.24,"K"],["Kaf","Caph, Beta Cassiopeiae",0.153,59.15,54,2.28,"F"],["Eltanin","Gamma Draconis",17.943,51.49,154,2.24,"K"],
+["Sadr","Gamma Cygni",20.370,40.26,1800,2.23,"F"],["Albireo","Beta Cygni",19.512,27.96,430,3.05,"K"],["Enif","Epsilon Pegasi",21.736,9.88,690,2.39,"K"],
+["Scheat","Beta Pegasi",23.063,28.08,196,2.42,"M"],["Markab","Alfa Pegasi",23.079,15.21,133,2.48,"B"],["Alderamin","Alfa Cephei",21.310,62.59,49,2.45,"A"],
+["Menkar","Alfa Ceti",3.038,4.09,250,2.54,"M"],["Zuben Elgenubi","Alfa Librae",14.848,-16.04,76,2.75,"A"],["Proxima Centauri","Alfa Centauri C",14.495,-62.68,4.24,11.05,"M"],
+["Gwiazda Barnarda","Barnard's Star",17.963,4.69,5.96,9.5,"M"],["Tau Ceti","",1.734,-15.94,11.9,3.5,"G"],["Epsilon Eridani","",3.549,-9.46,10.5,3.73,"K"],
+["Wolf 359","",10.941,7.01,7.9,13.5,"M"],["Thuban","Alfa Draconis",14.073,64.38,303,3.65,"A"],["Alkione","Alcyone, Plejady",3.791,24.11,440,2.87,"B"],
+["Mira","Omikron Ceti",2.322,-2.98,300,3.0,"M"]];
+
+const COL={O:[.62,.72,1],B:[.72,.82,1],A:[.9,.93,1],F:[1,.98,.9],G:[1,.92,.72],K:[1,.78,.52],M:[1,.6,.42]};
+const SPN={O:"O (niebieska)",B:"B (niebieskobiała)",A:"A (biała)",F:"F (żółtobiała)",G:"G (żółta)",K:"K (pomarańczowa)",M:"M (czerwona)"};
+const SC=4;
+function toXYZ(raH,decD,ly){const r=Math.sqrt(ly)*SC,a=raH*Math.PI/12,d=decD*Math.PI/180;return new THREE.Vector3(r*Math.cos(d)*Math.cos(a),r*Math.sin(d),-r*Math.cos(d)*Math.sin(a))}
+const norm=s=>s.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[̀-ͯ]/g,'');
+const stars=S.map(([name,alt,ra,dec,dist,mag,sp])=>({key:name,name,alt,ra,dec,dist,mag,sp,pos:toXYZ(ra,dec,dist),el:null,q:norm(name+' '+alt)}));
+const byKey=new Map(stars.map(s=>[s.key,s]));
+
+// --- scena ---
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(60,1,.1,6000);
+camera.position.set(70,45,110);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.minDistance=2;controls.maxDistance=900;
+controls.autoRotate=true;controls.autoRotateSpeed=.3;
+const spinBox=document.getElementById('spin');
+controls.addEventListener('start',()=>{controls.autoRotate=false;spinBox.checked=false;fly=null});
+spinBox.addEventListener('change',()=>controls.autoRotate=spinBox.checked);
+
+const mat=new THREE.ShaderMaterial({
+ uniforms:{pr:{value:renderer.getPixelRatio()}},
+ vertexShader:`attribute float size;attribute vec3 tint;varying vec3 vC;uniform float pr;
+ void main(){vC=tint;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=size*pr*clamp(170./-mv.z,.7,2.8);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`varying vec3 vC;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=exp(-d*d*6.)+.7*smoothstep(.3,0.,d);gl_FragColor=vec4(vC,a);}`,
+ transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+function points(P,C,Z){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('tint',new THREE.Float32BufferAttribute(C,3));g.setAttribute('size',new THREE.Float32BufferAttribute(Z,1));return new THREE.Points(g,mat)}
+
+{ // tło: losowe gwiazdy skupione wokół płaszczyzny Galaktyki (tylko dekoracja)
+ const n=toXYZ(12.857,27.13,1).normalize(),P=[],C=[],Z=[],keys='OBAFGKMM'.split('');
+ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let i=0;i<7000;i++){
+  const v=new THREE.Vector3(rnd()*2-1,rnd()*2-1,rnd()*2-1);if(v.lengthSq()>1||v.lengthSq()<1e-4){i--;continue}
+  v.normalize();if(rnd()<.65){v.addScaledVector(n,-v.dot(n)*.88).normalize()}
+  v.multiplyScalar(Math.sqrt(40+rnd()*3500)*SC);P.push(v.x,v.y,v.z);
+  const c=COL[keys[Math.floor(rnd()*keys.length)]],k=.35+rnd()*.35;C.push(c[0]*k,c[1]*k,c[2]*k);Z.push(1.4+rnd()*2.4)}
+ scene.add(points(P,C,Z));
+}
+{ const P=[],C=[],Z=[];
+ for(const s of stars){P.push(s.pos.x,s.pos.y,s.pos.z);const c=COL[s.sp];C.push(...c);Z.push(s.key==='Słońce'?11:Math.max(3.5,Math.min(15,9.5-s.mag*1.8)))}
+ scene.add(points(P,C,Z));
+}
+
+// --- flagi ---
+const KEY='mapaGwiazd.flagi.v1',PAL=['#ff6b6b','#ffb84d','#ffe66d','#6ee7a8','#5cc8ff','#c79bff'];
+let flags={};try{flags=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){flags={}}
+function clean(o){const out={};if(o&&typeof o==='object')for(const k in o){const f=o[k];if(byKey.has(k)&&f&&typeof f.label==='string')out[k]={label:f.label.slice(0,40),note:String(f.note||'').slice(0,1000),color:PAL.includes(f.color)?f.color:PAL[4],t:Number(f.t)||Date.now()}}return out}
+flags=clean(flags);
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(flags));return true}catch(e){return false}}
+
+const flagList=document.getElementById('flags');
+function renderFlags(){
+ flagList.replaceChildren();
+ const ks=Object.keys(flags).sort((a,b)=>flags[b].t-flags[a].t);
+ if(!ks.length){const p=document.createElement('p');p.className='empty';p.textContent='Brak flag. Kliknij gwiazdę lub wyszukaj ją, aby dodać pierwszą.';flagList.append(p);return}
+ for(const k of ks){const f=flags[k],li=document.createElement('li'),b=document.createElement('button'),i=document.createElement('i'),sp=document.createElement('span'),sm=document.createElement('small');
+  b.type='button';i.style.background=f.color;sp.textContent=f.label;sm.textContent=k;b.append(i,sp,sm);b.onclick=()=>select(byKey.get(k),true);li.append(b);flagList.append(li)}
+}
+
+// --- panel gwiazdy ---
+const $=id=>document.getElementById(id);
+let sel=null,color=PAL[4];
+const sw=$('sw');
+for(const c of PAL){const b=document.createElement('button');b.type='button';b.style.background=c;b.setAttribute('aria-label','Kolor flagi '+c);b.onclick=()=>{color=c;paintSw()};sw.append(b)}
+function paintSw(){[...sw.children].forEach((b,i)=>b.classList.toggle('on',PAL[i]===color))}
+const fmtDist=d=>d===0?'—':(d<100?d.toFixed(1).replace('.',','):Math.round(d).toLocaleString('pl-PL'))+' lat św.';
+const fmtRa=h=>{const H=Math.floor(h),m=Math.round((h-H)*60);return `${H}h ${m}m`};
+const fmtDec=d=>{const s=d<0?'−':'+',a=Math.abs(d),D=Math.floor(a),m=Math.round((a-D)*60);return `${s}${D}° ${m}′`};
+function select(s,go){
+ sel=s;$('msg').textContent='';
+ if(!s){$('right').style.display='none';return}
+ $('right').style.display='block';
+ $('sName').textContent=s.name;$('sAlt').textContent=s.alt||'';
+ $('sDist').textContent=fmtDist(s.dist);$('sMag').textContent=s.mag.toFixed(2).replace('.',',')+' mag';
+ $('sSp').textContent=SPN[s.sp];const sun=s.key==='Słońce';$('sRa').textContent=sun?'—':fmtRa(s.ra);$('sDec').textContent=sun?'—':fmtDec(s.dec);
+ const f=flags[s.key];$('edTitle').textContent=f?'Edytuj flagę':'Dodaj flagę';
+ $('fLabel').value=f?f.label:'';$('fNote').value=f?f.note:'';color=f?f.color:PAL[4];paintSw();$('del').style.display=f?'':'none';
+ if(go)flyTo(s);
+}
+$('close').onclick=()=>select(null);
+$('save').onclick=()=>{if(!sel)return;const label=$('fLabel').value.trim()||sel.name;
+ flags[sel.key]={label,note:$('fNote').value.trim(),color,t:Date.now()};
+ const ok=persist();renderFlags();select(sel,false);$('msg').textContent=ok?'Zapisano – flaga zostanie po ponownym otwarciu strony.':'Zapisano na tę sesję (przeglądarka blokuje trwały zapis).'};
+$('del').onclick=()=>{if(!sel)return;delete flags[sel.key];persist();renderFlags();select(sel,false);$('msg').textContent='Flaga usunięta.'};
+
+// --- wyszukiwarka ---
+const q=$('q'),res=$('res');let hits=[];
+function search(){const t=norm(q.value.trim());res.replaceChildren();hits=[];
+ if(!t){res.style.display='none';return}
+ hits=stars.filter(s=>s.q.includes(t)).sort((a,b)=>(norm(b.name).startsWith(t)-norm(a.name).startsWith(t))||a.mag-b.mag).slice(0,8);
+ if(!hits.length){const li=document.createElement('li');li.className='empty';li.style.padding='8px 10px';li.textContent='Nie znaleziono gwiazdy.';res.append(li)}
+ hits.forEach((s,i)=>{const li=document.createElement('li'),b=document.createElement('button'),sm=document.createElement('small');b.type='button';b.textContent=s.name;sm.textContent=s.alt.split(',')[0];b.append(sm);if(i===0)b.classList.add('on');
+  b.onclick=()=>pickHit(s);li.append(b);res.append(li)});
+ res.style.display='block'}
+function pickHit(s){q.value=s.name;res.style.display='none';select(s,true)}
+q.addEventListener('input',search);
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&hits[0])pickHit(hits[0]);if(e.key==='Escape'){q.value='';search()}});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.search'))res.style.display='none'});
+
+// --- etykiety, wybór, przelot ---
+const labels=$('labels'),ring=$('ring'),showAll=$('names'),tmp=new THREE.Vector3();
+let hover=null,fly=null,W=1,H=1;
+function scr(s){tmp.copy(s.pos).project(camera);return tmp.z<1&&tmp.z>-1?{x:(tmp.x+1)/2*W,y:(1-tmp.y)/2*H}:null}
+function pick(x,y){let best=null,bd=18;for(const s of stars){const p=scr(s);if(!p)continue;const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=s}}return best}
+let down=null;
+canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
+canvas.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<6){const s=pick(e.clientX,e.clientY);select(s,!!s)}down=null});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons){hover=pick(e.clientX,e.clientY);canvas.style.cursor=hover?'pointer':''}});
+function flyTo(s){const dir=camera.position.clone().sub(controls.target).normalize();
+ fly={t0:performance.now(),p0:camera.position.clone(),q0:controls.target.clone(),q1:s.pos.clone(),p1:s.pos.clone().addScaledVector(dir,s.key==='Słońce'?40:24)};
+ controls.autoRotate=false;spinBox.checked=false}
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function updateLabels(){
+ for(const s of stars){const f=flags[s.key],want=f||s===sel||s===hover||showAll.checked||s.mag<=.5;
+  if(!want){if(s.el)s.el.style.display='none';continue}
+  const p=scr(s);if(!p){if(s.el)s.el.style.display='none';continue}
+  if(!s.el){s.el=document.createElement('div');labels.append(s.el)}
+  s.el.className='lb'+(f?' flag':'')+(s===sel||s===hover?' hot':'');
+  s.el.textContent=f?f.label:s.name;if(f)s.el.style.setProperty('--fc',f.color);
+  s.el.style.display='block';s.el.style.left=p.x+'px';s.el.style.top=p.y+'px'}
+ const p=sel&&scr(sel);ring.style.display=p?'block':'none';if(p){ring.style.left=p.x+'px';ring.style.top=p.y+'px'}
+}
+function resize(){W=innerWidth;H=innerHeight;renderer.setSize(W,H,false);camera.aspect=W/H;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+function loop(now){
+ if(fly){const k=reduce?1:Math.min(1,(now-fly.t0)/1100),e=ease(k);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.q0,fly.q1,e);if(k===1)fly=null}
+ controls.update();renderer.render(scene,camera);updateLabels();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+// --- eksport / import ---
+const modal=$('modal'),io=$('io'),ioMsg=$('ioMsg');
+$('openIO').onclick=()=>{io.value=JSON.stringify(flags,null,2);ioMsg.textContent='';modal.style.display='grid'};
+$('closeIO').onclick=()=>modal.style.display='none';
+modal.addEventListener('click',e=>{if(e.target===modal)modal.style.display='none'});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(io.value);ioMsg.textContent='Skopiowano do schowka.'}catch(e){io.select();ioMsg.textContent='Zaznaczono tekst – skopiuj go skrótem Ctrl+C.'}};
+$('dl').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([io.value],{type:'application/json'}));a.download='flagi-gwiazd.json';document.body.append(a);a.click();a.remove();ioMsg.textContent='Pobieranie pliku… Jeśli nic się nie stało, użyj przycisku Kopiuj.'}catch(e){ioMsg.textContent='Pobieranie zablokowane – użyj przycisku Kopiuj.'}};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{io.value=t;ioMsg.textContent='Wczytano plik. Kliknij „Zastąp flagi tym tekstem”.'})};
+$('apply').onclick=()=>{try{const n=clean(JSON.parse(io.value));flags=n;persist();renderFlags();if(sel)select(sel,false);ioMsg.textContent=`Wczytano flag: ${Object.keys(n).length}.`}catch(e){ioMsg.textContent='To nie jest poprawny plik z flagami.'}};
+
+renderFlags();$('load').remove();
+}
+</script>
+<script>setTimeout(()=>{const l=document.getElementById('load');if(l)l.textContent='Nie udało się wczytać biblioteki Three.js. Sprawdź połączenie z internetem.'},8000)</script>
+</body>
+</html>
